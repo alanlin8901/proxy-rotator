@@ -1,36 +1,44 @@
-# 美國 Proxy 隨機輪替閘道
+# US Proxy Rotator Gateway
 
-這是一個本機 HTTP/HTTPS Proxy 閘道。它會從 [free-proxy-list.net 的美國清單](https://free-proxy-list.net/us-proxy.html) 取得節點、驗證是否真的能連線，並約每 10 分鐘隨機切換一次。使用端只需要固定連到 `127.0.0.1:8899`。
+A local HTTP/HTTPS proxy gateway that fetches US proxy servers from [free-proxy-list.net](https://free-proxy-list.net/us-proxy.html), verifies that they are reachable, and randomly switches the active proxy approximately every 10 minutes. Client applications only need to connect to the fixed local address `127.0.0.1:8899`.
 
-## 安裝與啟動
+> Public free proxies are unreliable and untrusted. Do not use them to transmit passwords, cookies, API keys, personal information, or payment data. Always follow the target website's terms of service and rate limits.
 
-需要 Node.js 22 以上：
+## Requirements
+
+- Node.js 22 or later
+- Windows PowerShell for the commands shown below
+
+## Installation
 
 ```powershell
-cd C:\Users\user\Desktop\project\proxy-rotator
+git clone https://github.com/alanlin8901/proxy-rotator.git
+cd proxy-rotator
 Copy-Item .env.example .env
 npm.cmd install
 npm.cmd start
 ```
 
-看到下列訊息後即可使用：
+The application is ready when it prints both local endpoints:
 
 ```text
-Proxy 閘道：http://127.0.0.1:8899
-管理 API：http://127.0.0.1:8890/status
+http://127.0.0.1:8899
+http://127.0.0.1:8890/status
 ```
 
-第一次啟動必須能連到來源網站以及驗證網址。之後成功清單會存到 `data/proxies.json`；暫時抓不到來源時會自動使用快取。
+On its first run, the application must be able to reach both the proxy source and the validation URL. Successfully validated proxies are cached in `data/proxies.json`. If the source is temporarily unavailable later, the application automatically falls back to this cache.
 
-## 使用方式
+Press `Ctrl+C` to stop the service.
 
-PowerShell / curl：
+## Usage
+
+PowerShell / curl:
 
 ```powershell
 curl.exe --proxy http://127.0.0.1:8899 https://api.ipify.org
 ```
 
-Node.js（undici）：
+Node.js with `undici`:
 
 ```js
 import { fetch, ProxyAgent } from "undici";
@@ -41,36 +49,40 @@ console.log(await response.text());
 await dispatcher.close();
 ```
 
-常見程式或瀏覽器也可將 HTTP Proxy 與 HTTPS Proxy 都設為 `127.0.0.1:8899`。輪替只影響新連線；已建立的 HTTPS 長連線會繼續使用原本節點，直到連線結束。
+Other applications and browsers can use `127.0.0.1:8899` as both their HTTP and HTTPS proxy. Rotation affects new connections only. Existing HTTPS tunnels continue using their original upstream proxy until the connection closes.
 
-## 查看、切換與更新
+## Status, Rotation, and Refresh
 
 ```powershell
-# 狀態
+# Show current status
 Invoke-RestMethod http://127.0.0.1:8890/status
 
-# 查看全部已驗證節點
+# List all validated proxies
 Invoke-RestMethod http://127.0.0.1:8890/proxies
 
-# 立刻隨機切換
+# Immediately select another random proxy
 Invoke-RestMethod -Method Post http://127.0.0.1:8890/rotate
 
-# 立刻重新抓取並驗證清單
+# Fetch and validate a fresh proxy list
 Invoke-RestMethod -Method Post http://127.0.0.1:8890/refresh
 ```
 
-## 設定
+The admin API listens on localhost by default and is not exposed to other devices.
 
-在 `.env` 可調整：
+## Configuration
 
-- `ROTATION_MINUTES=10`：隨機切換間隔。
-- `SOURCE_REFRESH_MINUTES=10`：重新抓清單的間隔。
-- `VALIDATION_LIMIT=100`：每次最多抽樣驗證幾筆。
-- `MIN_WORKING_PROXIES=3`：找到幾筆可用節點後停止驗證。
-- `ONLY_HTTPS=true`：只用清單中標示支援 HTTPS 的節點。
-- `PROXY_HOST=127.0.0.1`：預設只允許本機連線，避免變成公開 Proxy。
+Settings can be changed in `.env`:
 
-## 開發檢查
+- `ROTATION_MINUTES=10`: interval between random proxy rotations.
+- `SOURCE_REFRESH_MINUTES=10`: interval between proxy-list refreshes.
+- `VALIDATION_LIMIT=100`: maximum number of proxies sampled during each validation run.
+- `MIN_WORKING_PROXIES=3`: stop validation after this many working proxies are found.
+- `ONLY_HTTPS=true`: only use entries marked as HTTPS-capable by the source.
+- `PROXY_HOST=127.0.0.1`: listen on localhost only, preventing the service from becoming a public proxy.
+
+See [.env.example](./.env.example) for all available settings.
+
+## Development
 
 ```powershell
 npm.cmd test
