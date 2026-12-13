@@ -12,7 +12,6 @@ A local HTTP/HTTPS proxy gateway that fetches US proxy servers from [free-proxy-
 ## Installation
 
 ```powershell
-git clone https://github.com/alanlin8901/proxy-rotator.git
 cd proxy-rotator
 Copy-Item .env.example .env
 npm.cmd install
