@@ -1,43 +1,56 @@
 # US Proxy Rotator Gateway
 
-A local HTTP/HTTPS proxy gateway that fetches US proxy servers from [free-proxy-list.net](https://free-proxy-list.net/us-proxy.html), verifies that they are reachable, and randomly switches the active proxy approximately every 10 minutes. Client applications only need to connect to the fixed local address `127.0.0.1:8899`.
+A local HTTP/HTTPS proxy that fetches and validates free US proxies, then randomly switches the active one every 10 minutes.
+Your apps only need to connect to `127.0.0.1:8899`; the rotation happens behind the scenes.
 
-> Public free proxies are unreliable and untrusted. Do not use them to transmit passwords, cookies, API keys, personal information, or payment data. Always follow the target website's terms of service and rate limits.
+```
+Your app ──▶ 127.0.0.1:8899 ──▶ random free US proxy ──▶ target site
+```
 
-## Requirements
+> ⚠️ **Security warning**: Public free proxies are unreliable and untrusted. Never use them to send passwords, cookies, API keys, personal data, or payment data. Follow the target site's terms of service and rate limits.
 
-- Node.js 22 or later
-- Windows PowerShell for the commands shown below
+## Quick Start
 
-## Installation
+Requires Node.js 22 or later.
+
+**macOS / Linux**
+
+```bash
+cp .env.example .env
+npm install
+npm start
+```
+
+**Windows PowerShell**
 
 ```powershell
-cd proxy-rotator
 Copy-Item .env.example .env
 npm.cmd install
 npm.cmd start
 ```
 
-The application is ready when it prints both local endpoints:
+The app is ready when it prints:
 
 ```text
-http://127.0.0.1:8899
-http://127.0.0.1:8890/status
+http://127.0.0.1:8899          # proxy endpoint
+http://127.0.0.1:8890/status   # admin API
 ```
 
-On its first run, the application must be able to reach both the proxy source and the validation URL. Successfully validated proxies are cached in `data/proxies.json`. If the source is temporarily unavailable later, the application automatically falls back to this cache.
+Press `Ctrl+C` to stop.
 
-Press `Ctrl+C` to stop the service.
+> On the first run, the app must be able to reach both the proxy source and the validation URL. Validated proxies are cached in `data/proxies.json`; if the source is unavailable later, the app falls back to this cache.
 
 ## Usage
 
-PowerShell / curl:
+### curl
 
-```powershell
-curl.exe --proxy http://127.0.0.1:8899 https://api.ipify.org
+```bash
+curl --proxy http://127.0.0.1:8899 https://api.ipify.org
 ```
 
-Node.js with `undici`:
+(On Windows, use `curl.exe`.)
+
+### Node.js (undici)
 
 ```js
 import { fetch, ProxyAgent } from "undici";
@@ -48,43 +61,43 @@ console.log(await response.text());
 await dispatcher.close();
 ```
 
-Other applications and browsers can use `127.0.0.1:8899` as both their HTTP and HTTPS proxy. Rotation affects new connections only. Existing HTTPS tunnels continue using their original upstream proxy until the connection closes.
+### Browsers and other apps
 
-## Status, Rotation, and Refresh
+Set both the HTTP and HTTPS proxy to `127.0.0.1:8899`.
 
-```powershell
-# Show current status
-Invoke-RestMethod http://127.0.0.1:8890/status
+> Rotation only affects **new connections**. Existing HTTPS tunnels keep using their original proxy until they close.
 
-# List all validated proxies
-Invoke-RestMethod http://127.0.0.1:8890/proxies
+## Admin API
 
-# Immediately select another random proxy
-Invoke-RestMethod -Method Post http://127.0.0.1:8890/rotate
+Available on localhost only (`127.0.0.1:8890`); other devices cannot reach it.
 
-# Fetch and validate a fresh proxy list
-Invoke-RestMethod -Method Post http://127.0.0.1:8890/refresh
-```
+| Action | Command (PowerShell) | Description |
+| --- | --- | --- |
+| Show status | `Invoke-RestMethod http://127.0.0.1:8890/status` | Current proxy and general info |
+| List proxies | `Invoke-RestMethod http://127.0.0.1:8890/proxies` | All validated proxies |
+| Rotate now | `Invoke-RestMethod -Method Post http://127.0.0.1:8890/rotate` | Switch to another random proxy immediately |
+| Refresh list | `Invoke-RestMethod -Method Post http://127.0.0.1:8890/refresh` | Fetch and validate a fresh list |
 
-The admin API listens on localhost by default and is not exposed to other devices.
+On macOS / Linux, use curl instead, e.g. `curl http://127.0.0.1:8890/status` or `curl -X POST http://127.0.0.1:8890/rotate`.
 
-## Configuration
+## Configuration (`.env`)
 
-Settings can be changed in `.env`:
+Common options:
 
-- `ROTATION_MINUTES=10`: interval between random proxy rotations.
-- `SOURCE_REFRESH_MINUTES=10`: interval between proxy-list refreshes.
-- `VALIDATION_LIMIT=100`: maximum number of proxies sampled during each validation run.
-- `MIN_WORKING_PROXIES=3`: stop validation after this many working proxies are found.
-- `ONLY_HTTPS=true`: only use entries marked as HTTPS-capable by the source.
-- `PROXY_HOST=127.0.0.1`: listen on localhost only, preventing the service from becoming a public proxy.
+| Variable | Default | Description |
+| --- | --- | --- |
+| `ROTATION_MINUTES` | `10` | Minutes between random proxy rotations |
+| `SOURCE_REFRESH_MINUTES` | `10` | Minutes between proxy-list refreshes |
+| `VALIDATION_LIMIT` | `100` | Max proxies sampled per validation run |
+| `MIN_WORKING_PROXIES` | `3` | Stop validating after this many working proxies are found |
+| `ONLY_HTTPS` | `true` | Only use proxies the source marks as HTTPS-capable |
+| `PROXY_HOST` | `127.0.0.1` | Listen on localhost only, so it can't become a public proxy (**do not change to `0.0.0.0`**) |
 
-See [.env.example](./.env.example) for all available settings.
+See [.env.example](./.env.example) for all options.
 
 ## Development
 
-```powershell
-npm.cmd test
-npm.cmd run check
+```bash
+npm test         # run tests
+npm run check    # TypeScript type check
 ```
-
